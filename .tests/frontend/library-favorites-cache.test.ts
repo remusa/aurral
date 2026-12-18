@@ -38,6 +38,24 @@ const openFavoritesHarness = async (t: import("vite-plus/test").TestContext) => 
   return { ...favorites, queryClient, queryKeys, requests, waitForRequests };
 };
 
+test("a rating write updates the cached track state", async (t) => {
+  const { updateLibraryRatings, queryClient, queryKeys, requests, waitForRequests } =
+    await openFavoritesHarness(t);
+  const key = [...queryKeys.trackFavorites, 7, "1"];
+  queryClient.setQueryData(key, { 1: { id: "song:1", active: false, rating: 0 } });
+
+  const mutation = updateLibraryRatings(1, "song:1", 5);
+  await waitForRequests(1);
+  assert.equal(requests[0]?.method, "POST");
+  assert.equal(requests[0]?.body, JSON.stringify({ ids: ["song:1"], rating: 5 }));
+  requireFixture(requests[0]).resolve(jsonResponse({ changedIds: ["song:1"], rating: 5 }));
+
+  await mutation;
+  assert.deepEqual(queryClient.getQueryData(key), {
+    1: { id: "song:1", active: false, rating: 5 },
+  });
+});
+
 test("an older favorites read cannot overwrite a newer mutation cache", async (t) => {
   const { getLibraryFavorites, updateLibraryFavorites, requests, waitForRequests } =
     await openFavoritesHarness(t);
