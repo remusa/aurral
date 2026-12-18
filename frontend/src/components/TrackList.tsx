@@ -3,6 +3,7 @@ import type { DownloadStatus } from "../utils/activeDownloads";
 import { usePreviewHover } from "../hooks/usePreviewHover";
 import { useTouchControls } from "../hooks/useMediaQuery";
 import { useTrackFavorites } from "../hooks/useTrackFavorites";
+import { useTrackRatings } from "../hooks/useTrackRatings";
 import ArtworkImage from "./ArtworkImage";
 import {
   lazy,
@@ -36,6 +37,7 @@ import {
   X,
 } from "./icons";
 import type { FavoriteControl } from "./FavoriteButton";
+import { RatingStars, type RatingControl } from "./RatingStars";
 import type { SortableTrackRowComponent, TrackRowDrag } from "./SortableTrackList.tsx";
 import { DotLoader } from "./DotLoader";
 import {
@@ -201,7 +203,28 @@ export type TrackListRow = TrackPlayback & {
   menu?: MusicMenu;
   renderMenu?: (actions: MusicMenuActions) => ReactNode;
   favorite?: FavoriteControl | null;
+  rating?: RatingControl | null;
 };
+
+function showsRating(variant: "collection" | "release" | "compact", rows: TrackListRow[]) {
+  return variant === "collection" && rows.some((row) => row.libraryTrackId != null);
+}
+
+function withTrackControls(
+  row: TrackListRow,
+  favoriteFor: (track: TrackListRow) => FavoriteControl | null,
+  ratingFor: (track: TrackListRow) => RatingControl | null,
+  showRating: boolean,
+) {
+  let next = row;
+  if ((row.libraryTrackId != null || row.favoriteId) && !row.favorite) {
+    next = { ...next, favorite: favoriteFor(row) };
+  }
+  if (showRating && row.libraryTrackId != null && !row.rating) {
+    next = { ...next, rating: ratingFor(row) };
+  }
+  return next;
+}
 
 export { FavoriteButton } from "./FavoriteButton";
 
@@ -569,6 +592,7 @@ function TrackListHeader({
   showYear,
   showAddedAt,
   showPopular,
+  showRating,
 }: {
   rowIndex: number | undefined;
   isCollection: boolean;
@@ -578,6 +602,7 @@ function TrackListHeader({
   showYear: boolean;
   showAddedAt: boolean;
   showPopular: boolean;
+  showRating: boolean;
 }) {
   return (
     <div
@@ -625,6 +650,11 @@ function TrackListHeader({
       <span role="columnheader" className="native-library-track__time">
         Time
       </span>
+      {showRating ? (
+        <span role="columnheader" className="native-library-track__rating">
+          Rating
+        </span>
+      ) : null}
       <span role="columnheader" />
       <span role="columnheader" />
     </div>
@@ -639,6 +669,7 @@ function buildTrackListClassName({
   showAddedAt,
   wideTime,
   showPopular,
+  showRating,
 }: {
   variant: "collection" | "release" | "compact";
   showYear: boolean;
@@ -647,6 +678,7 @@ function buildTrackListClassName({
   showAddedAt: boolean;
   wideTime: boolean;
   showPopular: boolean;
+  showRating: boolean;
 }) {
   return [
     "native-library-track-list",
@@ -657,6 +689,7 @@ function buildTrackListClassName({
     showAddedAt ? "native-library-track-list--added-at" : "",
     wideTime ? "native-library-track-list--wide-time" : "",
     showPopular ? "native-library-track-list--popular" : "",
+    showRating ? "native-library-track-list--rating" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -766,6 +799,7 @@ function TrackRowCells({
   showYear,
   showAddedAt,
   showPopular,
+  showRating,
 }: {
   row: TrackListRow;
   touchPlayback: PlaybackControl | null;
@@ -780,6 +814,7 @@ function TrackRowCells({
   showYear: boolean;
   showAddedAt: boolean;
   showPopular: boolean;
+  showRating: boolean;
 }) {
   const { Icon, label } = playbackAction(row);
   const playLabel = `${label} ${row.title}`;
@@ -836,6 +871,15 @@ function TrackRowCells({
           {row.previewOnly ? <PreviewChip waveform unavailable={!row.onPlay} /> : row.time}
         </span>
       </Cell>
+      {showRating ? (
+        <Cell>
+          {row.rating ? (
+            <RatingStars {...row.rating} label={row.title || "track"} />
+          ) : (
+            <span className="native-library-track__rating" />
+          )}
+        </Cell>
+      ) : null}
       <Cell>{trailing ?? <span />}</Cell>
       <Cell>
         <TrackRowMenuCell
@@ -1190,6 +1234,7 @@ export function TrackList(rawProps: TrackListProps) {
   const isCollection = variant === "collection";
   const hasCover = variant !== "release";
   const showPopular = rows.some((row) => row.popular);
+  const showRating = showsRating(variant, rows);
   const items = useMemo(
     () =>
       rows.flatMap((row, rowIndex) => {
@@ -1239,12 +1284,11 @@ export function TrackList(rawProps: TrackListProps) {
   }, [flashKey]);
 
   const virtualItems = windowed ? virtualizer.getVirtualItems() : [];
-  const favoriteFor = useTrackFavorites(
-    rows,
-    windowed
-      ? virtualItems.map(({ index }) => items[index]?.rowIndex).filter((index) => index != null)
-      : undefined,
-  );
+  const visibleIndexes = windowed
+    ? virtualItems.map(({ index }) => items[index]?.rowIndex).filter((index) => index != null)
+    : undefined;
+  const favoriteFor = useTrackFavorites(rows, visibleIndexes);
+  const ratingFor = useTrackRatings(rows, visibleIndexes);
   const headerRows = Number(variant !== "compact");
   const rowIndexOf = (index: number) => (windowed ? index + headerRows + 1 : undefined);
   const previewHover = usePreviewHover();
@@ -1252,6 +1296,7 @@ export function TrackList(rawProps: TrackListProps) {
   const renderRow = (row: TrackListRow, index: number | null, drag: TrackRowDrag | null) => {
     const key = String(row.key);
     const pick = pickRow(row, index);
+    const rowWithControls = withTrackControls(row, favoriteFor, ratingFor, showRating);
     return (
       <TrackRowElement
         key={row.key}
@@ -1269,11 +1314,7 @@ export function TrackList(rawProps: TrackListProps) {
         {...pick.props}
       >
         <TrackRowCells
-          row={
-            (row.libraryTrackId != null || row.favoriteId) && !row.favorite
-              ? { ...row, favorite: favoriteFor(row) }
-              : row
-          }
+          row={rowWithControls}
           touchPlayback={touch ? trackPlayback(row) : null}
           trailing={drag?.handle ?? row.trailing}
           onLongPress={pick.onLongPress}
@@ -1286,6 +1327,7 @@ export function TrackList(rawProps: TrackListProps) {
           showYear={showYear}
           showAddedAt={showAddedAt}
           showPopular={showPopular}
+          showRating={showRating}
         />
       </TrackRowElement>
     );
@@ -1394,6 +1436,7 @@ export function TrackList(rawProps: TrackListProps) {
           showAddedAt,
           wideTime,
           showPopular,
+          showRating,
         })}
         role="grid"
         aria-label={label}
@@ -1412,6 +1455,7 @@ export function TrackList(rawProps: TrackListProps) {
             showYear={showYear}
             showAddedAt={showAddedAt}
             showPopular={showPopular}
+            showRating={showRating}
           />
         )}
         {onReorder ? (

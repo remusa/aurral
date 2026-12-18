@@ -2408,20 +2408,38 @@ const deleteRatingStmt = db.prepare<[number, string, string]>(
   "DELETE FROM subsonic_ratings WHERE user_id = ? AND entity_kind = ? AND entity_key = ?",
 );
 
-export function setRating(user: SubsonicUser, value: string, rating: number) {
+const ratingTarget = (user: SubsonicUser, value: string) => {
   const target = starTarget(value);
-  if (!target || !user?.id) return false;
+  if (!target || !user?.id) return null;
   const [row] = libraryStarRows(user, [{ entity_kind: target.kind, entity_key: target.key }]);
-  if (!row || !["artist", "album", "song"].includes(row.entity_kind)) return false;
+  if (!row || !["artist", "album", "song"].includes(row.entity_kind)) return null;
   const id = idFor(row.entity_kind, row.entity_key);
-  if (!getLibraryFavoriteTargetKeys([id]).has(id)) return false;
+  return getLibraryFavoriteTargetKeys([id]).has(id) ? row : null;
+};
+
+// All targets are resolved before anything is written, so a bad id cannot leave
+// half a batch rated. 0 clears the rating, matching the Subsonic setRating contract.
+export function setRatings(user: SubsonicUser, values: string[], rating: number) {
+  if (!user?.id || !Number.isInteger(rating) || rating < 0 || rating > 5) return false;
+  const rows = values.map((value) => ratingTarget(user, value));
+  if (!rows.length || rows.some((row) => row === null)) return false;
+  const targets = rows.filter((row): row is NonNullable<typeof row> => row !== null);
   db.transaction(() => {
-    const changes = rating
-      ? upsertRatingStmt.run(user.id, row.entity_kind, row.entity_key, rating, Date.now()).changes
-      : deleteRatingStmt.run(user.id, row.entity_kind, row.entity_key).changes;
+    let changes = 0;
+    for (const row of targets) {
+      changes +=
+        rating > 0
+          ? upsertRatingStmt.run(user.id, row.entity_kind, row.entity_key, rating, Date.now())
+              .changes
+          : deleteRatingStmt.run(user.id, row.entity_kind, row.entity_key).changes;
+    }
     if (changes) touchStars(user.id);
   })();
   return true;
+}
+
+export function setRating(user: SubsonicUser, value: string, rating: number) {
+  return setRatings(user, [value], rating);
 }
 
 const starEntriesSchema = v.fallback(
@@ -2608,12 +2626,13 @@ export function getLibraryStars(user: SubsonicUser) {
 }
 
 const favoriteTrackKeys = db.prepare<
-  [number, string],
-  Pick<LibraryTracksRow, "id" | "identity_key"> & { starred: number }
+  [number, number, string],
+  Pick<LibraryTracksRow, "id" | "identity_key"> & { starred: number; rating: number | null }
 >(`
-  SELECT t.id, t.identity_key, s.user_id IS NOT NULL AS starred
+  SELECT t.id, t.identity_key, s.user_id IS NOT NULL AS starred, r.rating
   FROM library_tracks t
   LEFT JOIN subsonic_stars s ON s.user_id = ? AND s.entity_kind = 'song' AND s.entity_key = t.identity_key
+  LEFT JOIN subsonic_ratings r ON r.user_id = ? AND r.entity_kind = 'song' AND r.entity_key = t.identity_key
   WHERE t.id IN (SELECT value FROM json_each(?))
 `);
 
@@ -2649,10 +2668,14 @@ export function getTrackFavorites(user: RequestUser, ids: number[]) {
   );
   return Object.fromEntries(
     favoriteTrackKeys
-      .all(user.id, JSON.stringify(ids))
-      .map(({ id, identity_key, starred }) => [
+      .all(user.id, user.id, JSON.stringify(ids))
+      .map(({ id, identity_key, starred, rating }) => [
         id,
-        { id: idFor("song", identity_key), active: !!starred || songs.has(identity_key) },
+        {
+          id: idFor("song", identity_key),
+          active: !!starred || songs.has(identity_key),
+          ...(rating && { rating }),
+        },
       ]),
   );
 }
