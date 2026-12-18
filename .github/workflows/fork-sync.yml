@@ -1,0 +1,37 @@
+name: Fork sync
+
+# Keep this fork's main current with the upstream project so feature branches
+# rebase onto real "mainstream" changes instead of drifting.
+#
+# Deliberately self-contained: plain git commands, no third-party action to
+# trust. The merge (rather than fast-forward) is what lets this workflow file
+# itself live on main: a fast-forward would be impossible once main carries a
+# commit upstream does not.
+on:
+  schedule:
+    - cron: "17 5 * * *" # daily, off the hour
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge upstream main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/lklynet/aurral.git
+          git fetch upstream main
+          git merge --no-edit upstream/main
+          git push origin main
