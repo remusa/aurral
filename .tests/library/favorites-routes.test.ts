@@ -360,6 +360,29 @@ test("native favorites include only the favorited library entities", async () =>
   );
 });
 
+test("native ratings read back per track and clear at zero", async () => {
+  const song = "song:favorite-track";
+  const lookup = async () => {
+    const response = await library(user).request(
+      `/library/favorites/tracks?ids=${track.id},${otherTrack.id}`,
+    );
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  const rated = await postLibrary("/ratings", { ids: [song], rating: 4 });
+  assert.equal(rated.status, 200);
+  assert.deepEqual(await rated.json(), { changedIds: [song], rating: 4 });
+  assert.equal((await lookup())[track.id].rating, 4);
+  assert.equal((await lookup())[otherTrack.id].rating ?? 0, 0);
+
+  assert.equal((await postLibrary("/ratings", { ids: [song], rating: 0 })).status, 200);
+  assert.equal((await lookup())[track.id].rating ?? 0, 0);
+
+  assert.equal((await postLibrary("/ratings", { ids: ["album:missing"], rating: 3 })).status, 400);
+  assert.equal((await postLibrary("/ratings", { ids: [song], rating: 6 })).status, 400);
+});
+
 test("library pages return bounded collection responses", async () => {
   const response = await getPage({
     kind: "tracks",
