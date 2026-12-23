@@ -500,6 +500,21 @@ export const restoreLibraryFavorites = (
     parseResponse(libraryClient.favorites.restore.$post({ json: { favorites } })),
   );
 
+type TrackUserState = Record<number, { id: string; active: boolean; rating?: number }>;
+
+const postLibraryRatings = (ids: string[], rating: number) =>
+  parseResponse(libraryClient.ratings.$post({ json: { ids, rating } }));
+
+export const updateLibraryRatings = async (trackId: number, id: string, rating: number) => {
+  const result = await postLibraryRatings([id], rating);
+  queryClient.setQueriesData<TrackUserState>({ queryKey: queryKeys.trackFavorites }, (current) =>
+    current && current[trackId]
+      ? { ...current, [trackId]: { ...current[trackId], rating } }
+      : current,
+  );
+  return result;
+};
+
 const fetchLibraryArtist = (mbid: string | null, { signal }: SignalOptions = {}) =>
   parseResponse(
     libraryArtistsClient.artists[":mbid"].$get(

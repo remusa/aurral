@@ -6610,7 +6610,8 @@ textarea:disabled {
     minmax(8rem, 1fr) minmax(8rem, 1fr) var(--native-library-track-reason-column,)
     var(--native-library-track-added-by-column,) var(--native-library-track-year-column,)
     var(--native-library-track-added-at-column,) var(--native-library-track-popular-column,)
-    var(--native-library-track-time-column, 4.5rem) 1.7rem var(--track-control-size);
+    var(--native-library-track-time-column, 4.5rem) var(--native-library-track-rating-column,)
+    1.7rem var(--track-control-size);
 
   display: grid;
   min-width: 44rem;
@@ -6996,6 +6997,49 @@ textarea:disabled {
 
 .native-library-track-list--popular {
   --native-library-track-popular-column: 1rem;
+}
+
+.native-library-track-list--rating {
+  --native-library-track-rating-column: 5.25rem;
+}
+
+.native-library-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.05rem;
+}
+
+.native-library-rating__star {
+  display: inline-flex;
+  width: 1rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--aurral-text-subtle);
+  cursor: pointer;
+}
+
+.native-library-rating__star.is-active {
+  color: var(--aurral-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .native-library-rating__star:hover {
+    color: var(--aurral-text);
+  }
+}
+
+.native-library-rating__star:disabled {
+  cursor: wait;
+  opacity: 0.35;
+}
+
+.native-library-rating__star svg {
+  width: 0.85rem;
+  height: 0.85rem;
 }
 
 .native-library-track__popular {
@@ -8213,7 +8257,8 @@ button.native-library-genre-row:focus-visible {
       minmax(8rem, 1fr) minmax(8rem, 1fr) var(--native-library-track-reason-column,)
       var(--native-library-track-added-by-column,) var(--native-library-track-year-column,)
       var(--native-library-track-added-at-column,) var(--native-library-track-popular-column,)
-      var(--native-library-track-time-column, 4.5rem) 2.75rem var(--track-control-size);
+      var(--native-library-track-time-column, 4.5rem) var(--native-library-track-rating-column,)
+      2.75rem var(--track-control-size);
   }
 
   .native-library-track-list--release .native-library-track {

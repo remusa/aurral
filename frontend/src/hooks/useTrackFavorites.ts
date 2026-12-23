@@ -9,7 +9,7 @@ import {
 } from "../utils/api/endpoints/library";
 import { useLibraryFavorite } from "./useLibraryFavorite";
 
-type Track = {
+export type Track = {
   title?: string | null;
   libraryTrackId?: number | string | null;
   favoriteId?: string | null;
@@ -17,9 +17,9 @@ type Track = {
 
 const songIds = (data: LibraryFavoritesResponse) => new Set(data.songIds);
 
-const PAGE_SIZE = 250;
+export const PAGE_SIZE = 250;
 
-function pageIds(tracks: readonly Track[]) {
+export function pageIds(tracks: readonly Track[]) {
   return Array.from({ length: Math.ceil(tracks.length / PAGE_SIZE) }, (_, page) => {
     const ids = tracks
       .slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
